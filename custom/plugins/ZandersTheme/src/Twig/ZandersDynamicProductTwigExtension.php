@@ -19,9 +19,23 @@ class ZandersDynamicProductTwigExtension extends AbstractExtension
     public function getFunctions(): array
     {
         return [
+            new TwigFunction('zanders_get_featured_products', $this->getFeaturedProducts(...), ['needs_context' => true]),
             new TwigFunction('zanders_get_daily_specials', $this->getDailySpecials(...), ['needs_context' => true]),
             new TwigFunction('zanders_get_popular_products', $this->getPopularProducts(...), ['needs_context' => true]),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $twigContext
+     */
+    public function getFeaturedProducts(array $twigContext, int $limit = 16): ProductCollection
+    {
+        $salesChannelContext = TwigContextHelper::getSalesChannelContext($twigContext);
+        if (!$salesChannelContext instanceof SalesChannelContext) {
+            return new ProductCollection();
+        }
+
+        return $this->dynamicProductService->getFeaturedProducts($salesChannelContext, $limit);
     }
 
     /**

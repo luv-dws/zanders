@@ -8,10 +8,6 @@
 {% block base_main_inner %}
     {% set isUserLoggedIn = context.customer is defined and context.customer and not context.customer.guest %}
     {% set product = page.product %}
-    {% set quantityAdjustment = zanders_quantity_adjustment(product) %}
-    {% set quantityFrom = quantityAdjustment.from|default(product.minPurchase|default(1)) %}
-    {% set quantityTo = quantityAdjustment.to|default(product.calculatedMaxPurchase|default(100)) %}
-    {% set quantityStep = quantityAdjustment.step|default(product.purchaseSteps|default(1)) %}
     {% set mainImage = product.cover.media ?? null %}
     {% set allMedia = product.media ?? null %}
     {% set availableStock = product.availableStock is not null ? product.availableStock : (product.stock is not null ? product.stock : 0) %}
@@ -235,10 +231,10 @@
                                                         id="zandersQtyInput"
                                                         name="lineItems[{{ product.id }}][quantity]"
                                                         class="zanders-pd-qty-input"
-                                                        min="{{ quantityFrom }}"
-                                                        max="{{ quantityTo }}"
-                                                        step="{{ quantityStep }}"
-                                                        value="{{ quantityFrom }}"
+                                                        min="{{ product.minPurchase|default(1) }}"
+                                                        max="{{ product.calculatedMaxPurchase|default(100) }}"
+                                                        step="{{ product.purchaseSteps|default(1) }}"
+                                                        value="{{ product.minPurchase|default(1) }}"
                                                     >
                                                 </div>
 

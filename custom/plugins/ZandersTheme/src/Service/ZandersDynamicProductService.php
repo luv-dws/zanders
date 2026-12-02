@@ -4,8 +4,13 @@ namespace ZandersTheme\Service;
 
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Content\Product\ProductCollection;
+use Shopware\Core\Content\ProductStream\Exception\EmptyProductStreamException;
+use Shopware\Core\Content\ProductStream\Exception\NoFilterException;
+use Shopware\Core\Content\ProductStream\Service\AbstractProductStreamBuilder;
+use Shopware\Core\Framework\DataAbstractionLayer\Exception\EntityNotFoundException;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Criteria;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsAnyFilter;
+use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\EqualsFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Filter\MultiFilter;
 use Shopware\Core\Framework\DataAbstractionLayer\Search\Sorting\FieldSorting;
 use Shopware\Core\Framework\Uuid\Uuid;
@@ -15,14 +20,119 @@ use Shopware\Core\System\SystemConfig\SystemConfigService;
 
 class ZandersDynamicProductService
 {
+    public const CONFIG_FEATURED_SOURCE = 'ZandersTheme.config.featuredProductsSource';
+    public const CONFIG_FEATURED_CATEGORY_ID = 'ZandersTheme.config.featuredProductsCategoryId';
+    public const CONFIG_FEATURED_STREAM_ID = 'ZandersTheme.config.featuredProductsStreamId';
+
     /**
      * @param SalesChannelRepository<ProductCollection> $salesChannelProductRepository
      */
     public function __construct(
         private readonly SystemConfigService $systemConfigService,
         private readonly SalesChannelRepository $salesChannelProductRepository,
+        private readonly ?AbstractProductStreamBuilder $productStreamBuilder = null,
         private readonly ?LoggerInterface $logger = null
     ) {
+    }
+
+    public function getFeaturedProducts(SalesChannelContext $context, int $limit = 16): ProductCollection
+    {
+        $salesChannelId = $context->getSalesChannelId();
+
+        $rawSource = $this->systemConfigService->get(self::CONFIG_FEATURED_SOURCE, $salesChannelId);
+        $source = is_string($rawSource) ? trim($rawSource) : 'category';
+
+        $rawCategoryId = $this->systemConfigService->get(self::CONFIG_FEATURED_CATEGORY_ID, $salesChannelId);
+        $categoryId = is_string($rawCategoryId) ? trim($rawCategoryId) : '';
+
+        $rawStreamId = $this->systemConfigService->get(self::CONFIG_FEATURED_STREAM_ID, $salesChannelId);
+        $streamId = is_string($rawStreamId) ? trim($rawStreamId) : '';
+
+        $products = null;
+        if ($source === 'stream') {
+            if ($streamId !== '') {
+                $products = $this->getProductsByStream($streamId, $context, $limit);
+            } elseif ($categoryId !== '') {
+                $products = $this->getProductsByCategory($categoryId, $context, $limit);
+            }
+        } else {
+            if ($categoryId !== '') {
+                $products = $this->getProductsByCategory($categoryId, $context, $limit);
+            } elseif ($streamId !== '') {
+                $products = $this->getProductsByStream($streamId, $context, $limit);
+            }
+        }
+
+        if ($products instanceof ProductCollection && $products->count() > 0) {
+            return $products;
+        }
+
+        return $this->getFallbackProducts($context, $limit);
+    }
+
+    public function getProductsByCategory(
+        string $categoryId,
+        SalesChannelContext $context,
+        int $limit = 16
+    ): ProductCollection {
+        if (!Uuid::isValid($categoryId)) {
+            $this->logger?->warning('Invalid category ID configured for Featured Products.', [
+                'categoryId' => $categoryId,
+            ]);
+
+            return new ProductCollection();
+        }
+
+        $criteria = $this->createFeaturedCriteria($limit);
+        $criteria->addFilter(new EqualsFilter('categoriesRo.id', $categoryId));
+
+        /** @var ProductCollection $products */
+        return $this->salesChannelProductRepository->search($criteria, $context)->getEntities();
+    }
+
+    public function getProductsByStream(
+        string $streamId,
+        SalesChannelContext $context,
+        int $limit = 16
+    ): ProductCollection {
+        if (!Uuid::isValid($streamId)) {
+            $this->logger?->warning('Invalid product stream ID configured for Featured Products.', [
+                'streamId' => $streamId,
+            ]);
+
+            return new ProductCollection();
+        }
+
+        if ($this->productStreamBuilder === null) {
+            $this->logger?->warning('ProductStreamBuilder service is not available for Featured Products.');
+
+            return new ProductCollection();
+        }
+
+        $criteria = $this->createFeaturedCriteria($limit);
+
+        try {
+            $this->productStreamBuilder->enrichCriteria($criteria, $streamId, $context->getContext());
+        } catch (EmptyProductStreamException) {
+            // An empty filter group selects all active products
+        } catch (EntityNotFoundException|NoFilterException $e) {
+            $this->logger?->warning('Configured product stream for Featured Products could not be resolved.', [
+                'streamId' => $streamId,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return new ProductCollection();
+        } catch (\Throwable $e) {
+            $this->logger?->warning('Error enriching criteria from product stream for Featured Products.', [
+                'streamId' => $streamId,
+                'exception' => $e->getMessage(),
+            ]);
+
+            return new ProductCollection();
+        }
+
+        /** @var ProductCollection $products */
+        return $this->salesChannelProductRepository->search($criteria, $context)->getEntities();
     }
 
     public function getDailySpecials(SalesChannelContext $context, int $limit = 24): ProductCollection
@@ -110,13 +220,20 @@ class ZandersDynamicProductService
         SalesChannelContext $context,
         int $limit = 24
     ): ProductCollection {
+        $criteria = $this->createFeaturedCriteria($limit);
+
+        /** @var ProductCollection $products */
+        return $this->salesChannelProductRepository->search($criteria, $context)->getEntities();
+    }
+
+    private function createFeaturedCriteria(int $limit): Criteria
+    {
         $criteria = new Criteria();
         $criteria->setLimit($limit);
         $criteria->addSorting(new FieldSorting('createdAt', FieldSorting::DESCENDING));
         $this->addStandardAssociations($criteria);
 
-        /** @var ProductCollection $products */
-        return $this->salesChannelProductRepository->search($criteria, $context)->getEntities();
+        return $criteria;
     }
 
     private function addStandardAssociations(Criteria $criteria): void

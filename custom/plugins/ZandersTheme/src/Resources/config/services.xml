@@ -65,10 +65,11 @@
             <tag name="container.service_subscriber"/>
         </service>
 
-        <!-- Dynamic Product Service (Config Resolver for Daily Specials & Popular Products) -->
+        <!-- Dynamic Product Service (Config Resolver for Featured Products, Daily Specials & Popular Products) -->
         <service id="ZandersTheme\Service\ZandersDynamicProductService" public="true">
             <argument type="service" id="Shopware\Core\System\SystemConfig\SystemConfigService"/>
             <argument type="service" id="sales_channel.product.repository"/>
+            <argument type="service" id="Shopware\Core\Content\ProductStream\Service\ProductStreamBuilder" on-invalid="null"/>
             <argument type="service" id="logger" on-invalid="null"/>
         </service>
 
@@ -107,21 +108,6 @@
         <service id="ZandersTheme\Subscriber\ProductFinderSubscriber">
             <argument type="service" id="ZandersTheme\Service\ProductFinderService"/>
             <tag name="kernel.event_subscriber"/>
-        </service>
-
-        <service id="ZandersTheme\Service\QuantityAdjustmentService" public="true">
-            <argument type="service" id="Shopware\Core\System\SystemConfig\SystemConfigService"/>
-            <argument type="service" id="product.repository"/>
-        </service>
-
-        <service id="ZandersTheme\Twig\QuantityAdjustmentTwigExtension" public="true">
-            <argument type="service" id="ZandersTheme\Service\QuantityAdjustmentService"/>
-            <tag name="twig.extension"/>
-        </service>
-
-        <service id="ZandersTheme\Cart\QuantityAdjustmentCartValidator" public="true">
-            <argument type="service" id="ZandersTheme\Service\QuantityAdjustmentService"/>
-            <tag name="shopware.cart.validator"/>
         </service>
 
         <service id="ZandersTheme\Core\Content\StockNotification\StockNotificationDefinition">

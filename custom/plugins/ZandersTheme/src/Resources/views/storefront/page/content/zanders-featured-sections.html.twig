@@ -2,8 +2,8 @@
 {% block page_content_zanders_featured_sections %}
     {% set isUserLoggedIn = context.customer is defined and context.customer and not context.customer.guest %}
 
-    {# 1. Featured Products (Automatically displayed 16 products from the store) #}
-    {% set featuredProducts = zanders_get_products(16) %}
+    {# 1. Featured Products (Dynamically fetched from configured category or stream, up to 16 products) #}
+    {% set featuredProducts = zanders_get_featured_products(16) %}
 
     {# SECTION 1: 4 BRAND PROMOTIONAL BANNERS #}
     {% block page_content_zanders_featured_sections_banners %}
